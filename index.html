@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoOptima — Simulasi Kapasitas & Optimasi Geometri Kalkulus</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            },
+            emerald: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- KaTeX CDN untuk Rendering Notasi Matematika -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Chart.js CDN untuk Grafik 2D Kurva Optimasi -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Three.js + OrbitControls CDN untuk Visualisasi Geometri 3D -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="antialiased min-h-screen flex flex-col lg:flex-row">
+
+  <!-- Toast Notification Container (Pengganti alert()) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Custom Confirm Modal (Pengganti confirm()) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 transform transition-all">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        </div>
+        <h3 id="confirm-title" class="text-lg font-bold text-slate-900">Konfirmasi Tindakan</h3>
+      </div>
+      <p id="confirm-message" class="text-sm text-slate-600 mb-6 leading-relaxed">Apakah Anda yakin ingin melanjutkan tindakan ini?</p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel-btn" class="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">Batal</button>
+        <button id="confirm-ok-btn" class="px-4 py-2.5 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition">Ya, Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detail Modal Riwayat -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full p-6">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+        <h3 id="detail-modal-title" class="text-lg font-bold text-slate-900">Detail Catatan</h3>
+        <button onclick="closeDetailModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="detail-modal-body" class="space-y-3 text-sm text-slate-700 max-h-[65vh] overflow-y-auto"></div>
+      <div class="mt-6 flex justify-end">
+        <button onclick="closeDetailModal()" class="px-5 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Top Header -->
+  <header class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-30">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center font-bold shadow-sm">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+      </div>
+      <div>
+        <span class="font-extrabold text-slate-900 tracking-tight text-lg block leading-none">GeoOptima</span>
+        <span class="text-[11px] text-slate-500 font-medium">Kalkulus & Optimasi 3D</span>
+      </div>
+    </div>
+    <button id="mobile-menu-btn" aria-label="Buka Menu" class="p-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+  </header>
+
+  <!-- Backdrop Drawer Mobile -->
+  <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden" onclick="toggleSidebar(false)"></div>
+
+  <!-- Sidebar Navigasi Kiri -->
+  <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-white border-r border-slate-200 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shrink-0">
+    <div>
+      <!-- Brand Logo -->
+      <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-indigo-700 text-white flex items-center justify-center shadow-sm">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+          </div>
+          <div>
+            <h1 class="font-extrabold text-xl text-slate-900 tracking-tight leading-none">GeoOptima</h1>
+            <p class="text-xs text-slate-500 mt-1 font-medium">Optimasi Geometri & 3D</p>
+          </div>
+        </div>
+        <button onclick="toggleSidebar(false)" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Menu Navigasi 6 Halaman -->
+      <nav class="p-4 space-y-1.5" id="sidebar-nav">
+        <button data-page="dashboard" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+          <span>Dashboard</span>
+        </button>
+
+        <button data-page="containers" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+          <span>Wadah Saya</span>
+        </button>
+
+        <button data-page="items" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+          <span>Barang Saya</span>
+        </button>
+
+        <button data-page="simulation" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/></svg>
+          <span>Simulasi Kapasitas</span>
+        </button>
+
+        <button data-page="optimization" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/></svg>
+          <div class="flex items-center justify-between w-full">
+            <span>Optimasi Kalkulus</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700">Inti</span>
+          </div>
+        </button>
+
+        <button data-page="history" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition text-left">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span>Riwayat</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Footer Identitas Akademik -->
+    <div class="p-4 m-4 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 space-y-1">
+      <div class="font-bold text-slate-800">Kalkulus Dasar — IF 26-A</div>
+      <p class="text-[11px] leading-relaxed text-slate-500">Prodi Informatika, Fakultas Teknik, Universitas Siliwangi (Kelompok 3).</p>
+    </div>
+  </aside>
+
+  <!-- Konten Utama -->
+  <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+
+    <!-- ===================================================================== -->
+    <!-- HALAMAN 1: DASHBOARD                                                  -->
+    <!-- ===================================================================== -->
+    <section id="page-dashboard" class="page-section space-y-6">
+      <!-- Hero Banner Akademik -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm relative overflow-hidden">
+        <div class="relative z-10 max-w-3xl">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-semibold mb-3 border border-brand-100">
+            <span class="w-2 h-2 rounded-full bg-brand-600"></span>
+            Penerapan Turunan dalam Optimasi Geometri dan Teknik
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mb-3">
+            Selamat Datang di GeoOptima
+          </h2>
+          <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
+            Platform interaktif untuk menghitung kapasitas penyusunan kemasan secara fisik (<em>Grid Packing</em>) dan menyelesaikan optimasi dimensi bangun ruang menggunakan <strong>Turunan Pertama ($V'(x)=0$)</strong> serta <strong>Uji Turunan Kedua ($V''(x)<0$)</strong> dengan visualisasi grafik 2D dan model 3D real-time.
+          </p>
+        </div>
+      </div>
+
+      <!-- Ringkasan Statistik Cepat -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Wadah Tersimpan</p>
+            <p id="stat-containers" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+            <p class="text-xs text-slate-400 mt-1">Balok & Tabung</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-blue-50 text-brand-600 flex items-center justify-center">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Barang Tersimpan</p>
+            <p id="stat-items" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+            <p class="text-xs text-slate-400 mt-1">Unit Kemasan / Produk</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Riwayat Analisis</p>
+            <p id="stat-history" class="text-3xl font-extrabold text-emerald-600 mt-1">0</p>
+            <p class="text-xs text-slate-400 mt-1">Simulasi & Optimasi</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Action Cards -->
+      <div>
+        <h3 class="text-base font-bold text-slate-900 mb-3">Akses Cepat Modul</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <button onclick="navigateTo('optimization')" class="text-left group bg-gradient-to-br from-brand-600 to-indigo-700 text-white rounded-2xl p-5 shadow-sm hover:shadow-md transition">
+            <div class="flex items-center justify-between mb-3">
+              <span class="p-2.5 rounded-xl bg-white/15">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/></svg>
+              </span>
+              <span class="text-xs font-bold bg-emerald-400/20 text-emerald-100 border border-emerald-300/30 px-2.5 py-1 rounded-full">Fitur Unggulan</span>
+            </div>
+            <h4 class="font-bold text-lg">Optimasi Kalkulus</h4>
+            <p class="text-xs text-blue-100 mt-1 leading-relaxed">Cari ukuran potongan kardus atau jari-jari tabung untuk volume maksimum dengan turunan.</p>
+          </button>
+
+          <button onclick="navigateTo('simulation')" class="text-left group bg-white border border-slate-200 hover:border-brand-500 rounded-2xl p-5 shadow-sm hover:shadow-sm transition">
+            <div class="flex items-center justify-between mb-3">
+              <span class="p-2.5 rounded-xl bg-blue-50 text-brand-600 group-hover:bg-brand-600 group-hover:text-white transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/></svg>
+              </span>
+              <span class="text-xs font-semibold text-slate-400 group-hover:text-brand-600">3D Packing &rarr;</span>
+            </div>
+            <h4 class="font-bold text-lg text-slate-900">Simulasi Kapasitas</h4>
+            <p class="text-xs text-slate-500 mt-1 leading-relaxed">Hitung jumlah barang yang muat di wadah berdasarkan orientasi fisik & lihat susunan 3D.</p>
+          </button>
+
+          <button onclick="navigateTo('containers')" class="text-left group bg-white border border-slate-200 hover:border-brand-500 rounded-2xl p-5 shadow-sm hover:shadow-sm transition">
+            <div class="flex items-center justify-between mb-3">
+              <span class="p-2.5 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-brand-600 group-hover:text-white transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+              </span>
+              <span class="text-xs font-semibold text-slate-400 group-hover:text-brand-600">Kelola &rarr;</span>
+            </div>
+            <h4 class="font-bold text-lg text-slate-900">Wadah Saya</h4>
+            <p class="text-xs text-slate-500 mt-1 leading-relaxed">Tambah dan kelola dimensi wadah penyimpanan berbentuk Balok maupun Tabung.</p>
+          </button>
+
+          <button onclick="navigateTo('items')" class="text-left group bg-white border border-slate-200 hover:border-brand-500 rounded-2xl p-5 shadow-sm hover:shadow-sm transition">
+            <div class="flex items-center justify-between mb-3">
+              <span class="p-2.5 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-brand-600 group-hover:text-white transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+              </span>
+              <span class="text-xs font-semibold text-slate-400 group-hover:text-brand-600">Kelola &rarr;</span>
+            </div>
+            <h4 class="font-bold text-lg text-slate-900">Barang Saya</h4>
+            <p class="text-xs text-slate-500 mt-1 leading-relaxed">Catat ukuran produk atau satuan kemasan (Balok/Tabung) untuk disimulasikan.</p>
+          </button>
+
+          <button onclick="navigateTo('history')" class="text-left group bg-white border border-slate-200 hover:border-brand-500 rounded-2xl p-5 shadow-sm hover:shadow-sm transition sm:col-span-2 lg:col-span-2">
+            <div class="flex items-center justify-between mb-3">
+              <span class="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              </span>
+              <span class="text-xs font-semibold text-slate-400 group-hover:text-emerald-600">Lihat Log &rarr;</span>
+            </div>
+            <h4 class="font-bold text-lg text-slate-900">Riwayat Simulasi & Optimasi</h4>
+            <p class="text-xs text-slate-500 mt-1 leading-relaxed">Tinjau kembali seluruh hasil percobaan kapasitas kemasan dan perhitungan turunan maksimum yang telah tersimpan di browser Anda.</p>
+          </button>
+        </div>
+      </div>
+
+      <!-- Perbandingan Konsep Inti Edukatif -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h3 class="text-base font-bold text-slate-900 mb-4">Konsep Inti GeoOptima: Simulasi vs. Optimasi Turunan</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70">
+            <div class="flex items-center gap-2 font-bold text-slate-800 text-sm mb-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-brand-600"></span>
+              1. Simulasi Kapasitas (Grid Packing Diskrit)
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Menguji berapa banyak unit barang berdimensi tetap yang dapat disusun secara ortogonal di dalam wadah yang sudah ada. Menggunakan fungsi lantai ($\lfloor P/a \rfloor$) pada berbagai orientasi rotasi agar memperhitungkan ruang mati (<em>dead space</em>) secara realistis, bukan sekadar membagi volume total.
+            </p>
+          </div>
+          <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/70">
+            <div class="flex items-center gap-2 font-bold text-emerald-900 text-sm mb-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              2. Optimasi Geometri (Kalkulus Diferensial Kontinu)
+            </div>
+            <p class="text-xs text-slate-700 leading-relaxed">
+              Menentukan ukuran desain wadah baru dari bahan baku terbatas (lembaran karton $P \times L$ atau luas permukaan $A$) agar menghasilkan volume paling besar. Titik kritis dicari melalui $V'(x) = 0$ dan dibuktikan sebagai nilai maksimum global pada domain melalui uji turunan kedua $V''(x) < 0$.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- HALAMAN 2: WADAH SAYA (CRUD)                                          -->
+    <!-- ===================================================================== -->
+    <section id="page-containers" class="page-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Wadah Saya</h2>
+          <p class="text-sm text-slate-500 mt-1">Kelola daftar kardus, boks, atau tabung penyimpanan dengan kalkulasi volume otomatis.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Form Tambah/Edit Wadah -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm h-fit">
+          <div class="flex items-center justify-between mb-4">
+            <h3 id="container-form-title" class="text-base font-bold text-slate-900">Tambah Wadah Baru</h3>
+            <button type="button" id="container-cancel-edit" onclick="resetContainerForm()" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800 underline">Batal Edit</button>
+          </div>
+
+          <form id="container-form" class="space-y-4">
+            <input type="hidden" id="container-id" />
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Wadah</label>
+              <input type="text" id="container-name" required placeholder="Contoh: Kardus Ekspedisi B" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Bentuk Geometri</label>
+              <div class="grid grid-cols-2 gap-2.5">
+                <label class="cursor-pointer">
+                  <input type="radio" name="container-shape" value="balok" checked class="peer sr-only" onchange="toggleContainerFields()" />
+                  <div class="p-3 rounded-xl border border-slate-200 peer-checked:border-brand-600 peer-checked:bg-brand-50 peer-checked:text-brand-700 text-center text-sm font-semibold transition">
+                    Balok ($p \times l \times t$)
+                  </div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="container-shape" value="tabung" class="peer sr-only" onchange="toggleContainerFields()" />
+                  <div class="p-3 rounded-xl border border-slate-200 peer-checked:border-brand-600 peer-checked:bg-brand-50 peer-checked:text-brand-700 text-center text-sm font-semibold transition">
+                    Tabung ($\pi r^2 t$)
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Input Dimensi Balok -->
+            <div id="container-balok-fields" class="grid grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Panjang ($p$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="0.01" id="container-length" placeholder="40" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-8" oninput="updateContainerPreview()" />
+                  <span class="absolute right-2.5 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Lebar ($l$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="0.01" id="container-width" placeholder="30" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-8" oninput="updateContainerPreview()" />
+                  <span class="absolute right-2.5 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Tinggi ($t$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="0.01" id="container-height-balok" placeholder="25" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-8" oninput="updateContainerPreview()" />
+                  <span class="absolute right-2.5 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Input Dimensi Tabung -->
+            <div id="container-tabung-fields" class="hidden grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Diameter ($d$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="0.01" id="container-diameter" placeholder="20" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-8" oninput="updateContainerPreview()" />
+                  <span class="absolute right-2.5 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-1">Jari-jari ($r$): <span id="container-radius-hint" class="font-mono font-semibold text-slate-700">0.00 cm</span></p>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Tinggi ($t$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="0.01" id="container-height-tabung" placeholder="30" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-8" oninput="updateContainerPreview()" />
+                  <span class="absolute right-2.5 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Volume Preview -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-600">Estimasi Volume Wadah:</span>
+              <span id="container-volume-preview" class="font-mono text-base font-bold text-brand-600">0,00 cm³</span>
+            </div>
+
+            <button type="submit" id="container-submit-btn" class="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm rounded-xl shadow-sm transition">
+              Simpan Wadah
+            </button>
+          </form>
+        </div>
+
+        <!-- Daftar Wadah Tersimpan -->
+        <div class="lg:col-span-7 space-y-3" id="containers-list">
+          <!-- Dirender dinamis oleh JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- HALAMAN 3: BARANG SAYA (CRUD)                                         -->
+    <!-- ===================================================================== -->
+    <section id="page-items" class="page-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Barang Saya</h2>
+          <p class="text-sm text-slate-500 mt-1">Kelola daftar unit produk/barang berbentuk Balok atau Tabung untuk disimulasikan.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Form Tambah/Edit Barang -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm h-fit">
+          <div class="flex items-center justify-between mb-4">
+            <h3 id="item-form-title" class="text-base font-bold text-slate-900">Tambah Barang Baru</h3>
+            <button type="button" id="item-cancel-edit" onclick="resetItemForm()" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800 underline">Batal Edit</button>
+          </div>
+
+          <form id="item-form" class="space-y-4">
+            <input type="hidden" id="item-id" />
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Barang</label>
+              <input type="text" id="item-name" required placeholder="Contoh: Kotak Susu 1L" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Bentuk Geometri</label>
+              <div class="grid grid-cols-2 gap-2.5">
+                <label class="cursor-pointer">
+                  <input type="radio" name="item-shape" value="balok" class="peer sr-only" onchange="toggleItemFields()" />
+                  <div class="p-3 rounded-xl border border-slate-200 peer-checked:border-brand-600 peer-checked:bg-brand-50 peer-checked:text-brand-700 text-center text-sm font-semibold transition">
+                    Balok ($p \times l \times t$)
+                  </div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="item-shape" value="tabung" checked class="peer sr-only" onchange="toggleItemFields()" />
+                  <div class="p-3 rounded-xl border border-slate-200 peer-checked:border-brand-600 peer-checked:bg-brand-50 peer-checked:text-brand-700 text-center text-sm font-semibold transition">
+                    Tabung ($\pi r^2 t$)
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Input Dimensi Balok -->
+            <div id="item-balok-fields" class="hidden grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Panjang ($p$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="0.01" id="item-length" placeholder="10" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-8" oninput="updateItemPreview()" />
+                  <span class="absolute right-2.5 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Lebar ($l$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="0.01" id="item-width" placeholder="6" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-8" oninput="updateItemPreview()" />
+                  <span class="absolute right-2.5 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Tinggi ($t$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="0.01" id="item-height-balok" placeholder="15" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-8" oninput="updateItemPreview()" />
+                  <span class="absolute right-2.5 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Input Dimensi Tabung -->
+            <div id="item-tabung-fields" class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Diameter ($d$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="0.01" id="item-diameter" placeholder="6" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-8" oninput="updateItemPreview()" />
+                  <span class="absolute right-2.5 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-1">Jari-jari ($r$): <span id="item-radius-hint" class="font-mono font-semibold text-slate-700">0.00 cm</span></p>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Tinggi ($t$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="0.01" id="item-height-tabung" placeholder="20" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-8" oninput="updateItemPreview()" />
+                  <span class="absolute right-2.5 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Volume Preview -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-600">Volume per 1 Unit:</span>
+              <span id="item-volume-preview" class="font-mono text-base font-bold text-indigo-600">0,00 cm³</span>
+            </div>
+
+            <button type="submit" id="item-submit-btn" class="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm rounded-xl shadow-sm transition">
+              Simpan Barang
+            </button>
+          </form>
+        </div>
+
+        <!-- Daftar Barang Tersimpan -->
+        <div class="lg:col-span-7 space-y-3" id="items-list">
+          <!-- Dirender dinamis oleh JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- HALAMAN 4: SIMULASI KAPASITAS                                         -->
+    <!-- ===================================================================== -->
+    <section id="page-simulation" class="page-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Simulasi Kapasitas Kemasan</h2>
+        <p class="text-sm text-slate-500 mt-1">Hitung perkiraan jumlah barang yang muat di dalam wadah menggunakan algoritma <em>Grid Packing</em> ortogonal & visualisasi 3D.</p>
+      </div>
+
+      <!-- Control Bar Pilihan Wadah & Barang -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+          <div class="md:col-span-5">
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">1. Pilih Wadah Penyimpanan</label>
+            <select id="sim-container-select" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-brand-500 outline-none"></select>
+          </div>
+          <div class="md:col-span-5">
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">2. Pilih Unit Barang</label>
+            <select id="sim-item-select" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-brand-500 outline-none"></select>
+          </div>
+          <div class="md:col-span-2">
+            <button onclick="runCapacitySimulation()" class="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span>Simulasikan</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hasil Simulasi & Visualisasi 3D -->
+      <div id="sim-result-container" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Panel Metrik Hasil -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+            <div class="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div>
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Kapasitas Maksimum Grid</span>
+                <div class="flex items-baseline gap-2 mt-1">
+                  <span id="sim-res-count" class="text-4xl font-extrabold text-brand-600">0</span>
+                  <span class="text-base font-bold text-slate-700">unit barang</span>
+                </div>
+              </div>
+              <span id="sim-res-efficiency-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">0% Efisien</span>
+            </div>
+
+            <!-- Info Orientasi Terbaik -->
+            <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-100 text-xs space-y-1">
+              <div class="font-bold text-blue-900">Orientasi Susunan Terpilih:</div>
+              <p id="sim-res-orientation" class="text-blue-800 font-medium">-</p>
+              <p class="text-[11px] text-blue-600/90 pt-1 italic">*Perkiraan berdasarkan aturan susunan grid ortogonal sederhana (bounding box).</p>
+            </div>
+
+            <!-- Perbandingan Semua Orientasi yang Diuji -->
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Perbandingan Orientasi Penyusunan</h4>
+              <div id="sim-orientations-list" class="space-y-1.5 text-xs"></div>
+            </div>
+
+            <!-- Rincian Volume -->
+            <div class="space-y-2 pt-2 border-t border-slate-100 text-sm">
+              <div class="flex justify-between">
+                <span class="text-slate-500">Volume Wadah:</span>
+                <span id="sim-res-v-container" class="font-mono font-semibold text-slate-900">0,00 cm³</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-500">Volume 1 Barang:</span>
+                <span id="sim-res-v-item" class="font-mono font-semibold text-slate-900">0,00 cm³</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-500">Total Volume Terpakai:</span>
+                <span id="sim-res-v-used" class="font-mono font-semibold text-emerald-600">0,00 cm³</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-500">Sisa Ruang Kosong:</span>
+                <span id="sim-res-v-empty" class="font-mono font-semibold text-amber-600">0,00 cm³</span>
+              </div>
+            </div>
+
+            <!-- Progress Bar Pemanfaatan Ruang -->
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1.5">
+                <span class="text-slate-600">Pemanfaatan Ruang Wadah</span>
+                <span id="sim-res-percent-text" class="text-brand-600">0,00%</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                <div id="sim-res-progress-bar" class="h-full bg-brand-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <button onclick="saveSimulationToHistory()" class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+              <span>Simpan Hasil ke Riwayat</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Panel Visualisasi 3D Three.js -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Pratinjau Susunan 3D Interaktif</h3>
+              <p class="text-xs text-slate-500">Klik & seret untuk memutar (Orbit), scroll untuk zoom, klik kanan untuk geser.</p>
+            </div>
+            <button onclick="resetSimCamera()" class="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition">Reset Kamera</button>
+          </div>
+          <div id="sim-3d-container" class="canvas-3d-wrapper flex-1 min-h-[380px]"></div>
+          <div class="mt-3 flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2">
+            <div class="flex items-center gap-4">
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-blue-500 bg-blue-500/10 inline-block"></span> Wadah</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span> Unit Barang Tersusun</span>
+            </div>
+            <span id="sim-3d-render-note" class="font-mono text-[11px] text-slate-400">Menampilkan semua unit</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- HALAMAN 5: OPTIMASI KALKULUS (FITUR UNGGULAN)                         -->
+    <!-- ===================================================================== -->
+    <section id="page-optimization" class="page-section hidden space-y-6">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold mb-1">
+            Aplikasi Turunan Pertama & Uji Turunan Kedua
+          </div>
+          <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Optimasi Geometri Kalkulus</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Menentukan dimensi wadah untuk volume maksimum secara analitik, grafis 2D, dan simulasi 3D.</p>
+        </div>
+
+        <!-- Tab Selector 2 Studi Kasus -->
+        <div class="inline-flex p-1 rounded-xl bg-slate-200/80 border border-slate-200 self-start">
+          <button id="opt-tab-box" onclick="switchOptimizationCase('box')" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-brand-600 shadow-sm">
+            1. Kardus Tanpa Tutup
+          </button>
+          <button id="opt-tab-cyl" onclick="switchOptimizationCase('cylinder')" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900">
+            2. Tabung Luas Tetap
+          </button>
+        </div>
+      </div>
+
+      <!-- STUDI KASUS 1: KARDUS TANPA TUTUP -->
+      <div id="opt-case-box" class="space-y-6">
+        <!-- Input Parameter & Ringkasan Hasil Optimal -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Input Lembaran Karton -->
+          <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <h3 class="text-base font-bold text-slate-900">Parameter Lembaran Karton</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">Keempat sudut karton berukuran $P \times L$ dipotong persegi sebesar $x \times x$ lalu dilipat ke atas membentuk tinggi wadah.</p>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Panjang Karton ($P$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="1" id="opt-box-P" value="40" class="w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-9" oninput="calculateBoxOptimization()" />
+                  <span class="absolute right-3 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Lebar Karton ($L$)</label>
+                <div class="relative">
+                  <input type="number" step="any" min="1" id="opt-box-L" value="30" class="w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-9" oninput="calculateBoxOptimization()" />
+                  <span class="absolute right-3 top-2.5 text-xs text-slate-400">cm</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+              <span>Domain Valid Potongan ($x$):</span>
+              <span id="opt-box-domain" class="font-mono font-bold text-slate-800">0 &lt; x &lt; 15,00 cm</span>
+            </div>
+
+            <div class="pt-2 flex flex-col gap-2">
+              <button onclick="saveBoxOptToHistory()" class="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-sm transition">
+                Simpan Hasil ke Riwayat
+              </button>
+              <button onclick="saveBoxOptAsContainer()" class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-sm transition">
+                + Simpan sebagai Wadah Baru
+              </button>
+            </div>
+          </div>
+
+          <!-- Kartu Hasil Optimal -->
+          <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Hasil Optimasi Turunan Kalkulus</h3>
+                <p class="text-xs text-slate-500">Titik stasioner terverifikasi maksimum global pada domain fisik.</p>
+              </div>
+              <span id="opt-box-verify-badge" class="px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                Terbukti Maksimum: V''(x) &lt; 0
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+              <div class="p-4 rounded-xl bg-brand-50/70 border border-brand-100">
+                <span class="text-xs font-semibold text-brand-700">Potongan Optimal ($x_{\text{opt}}$)</span>
+                <p id="opt-box-xopt" class="text-2xl font-extrabold text-brand-700 font-mono mt-1">5,66 cm</p>
+                <span class="text-[11px] text-brand-600">Tinggi kardus ($t = x_{\text{opt}}$)</span>
+              </div>
+
+              <div class="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200">
+                <span class="text-xs font-semibold text-emerald-700">Volume Maksimum ($V_{\max}$)</span>
+                <p id="opt-box-vmax" class="text-2xl font-extrabold text-emerald-700 font-mono mt-1">3.032,30 cm³</p>
+                <span class="text-[11px] text-emerald-600">Kapasitas terbesar dicapai</span>
+              </div>
+
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <span class="text-xs font-semibold text-slate-600">Dimensi Akhir ($p \times l \times t$)</span>
+                <p id="opt-box-dims" class="text-sm font-extrabold text-slate-900 font-mono mt-2">28,69 × 18,69 × 5,66 cm</p>
+                <span class="text-[11px] text-slate-500">Alas $(P-2x) \times (L-2x)$</span>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900 flex items-center justify-between flex-wrap gap-2">
+              <span><strong>Akar Kuadratik Ditolak:</strong> <span id="opt-box-xrej" class="font-mono font-semibold">x₂ = 17,68 cm</span> (di luar domain $x &lt; 15,00\text{ cm}$ karena menghasilkan panjang/lebar negatif).</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Langkah Matematis KaTeX & Grafik + 3D -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Panel Langkah Matematis Step-by-Step (KaTeX) -->
+          <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <div class="flex items-center gap-2 border-b border-slate-100 pb-3">
+              <span class="w-7 h-7 rounded-lg bg-brand-600 text-white text-xs font-bold flex items-center justify-center">fx</span>
+              <h3 class="text-base font-bold text-slate-900">Penurunan Matematis (Step-by-Step)</h3>
+            </div>
+            <div id="opt-box-math-steps" class="space-y-4 text-sm text-slate-700 leading-relaxed">
+              <!-- Dirender dinamis dengan KaTeX -->
+            </div>
+          </div>
+
+          <!-- Kolom Kanan: Grafik 2D Chart.js + Model 3D Interaktif dengan Slider x -->
+          <div class="lg:col-span-6 space-y-6">
+            <!-- Grafik 2D V(x) -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+              <div class="flex items-center justify-between mb-3">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900">Kurva Fungsi Volume $V(x)$</h3>
+                  <p class="text-xs text-slate-500">Titik puncak hijau menandai $(x_{\text{opt}}, V_{\max})$.</p>
+                </div>
+              </div>
+              <div class="h-64 w-full">
+                <canvas id="opt-box-chart"></canvas>
+              </div>
+            </div>
+
+            <!-- Visualisasi 3D + Slider x Real-time -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900">Simulasi Lipatan Kardus 3D</h3>
+                  <p class="text-xs text-slate-500">Geser nilai $x$ untuk melihat perubahan bentuk & volume kardus.</p>
+                </div>
+                <button onclick="setBoxSliderToOptimal()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                  Set ke Nilai Optimal
+                </button>
+              </div>
+
+              <!-- Slider Kontrol x -->
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex justify-between text-xs font-semibold">
+                  <span class="text-slate-700">Tinggi Potongan ($x$): <span id="opt-box-slider-val" class="font-mono text-brand-600 font-bold">5,66 cm</span></span>
+                  <span class="text-slate-700">Volume Saat Ini: <span id="opt-box-slider-vol" class="font-mono text-emerald-600 font-bold">3.032,30 cm³</span></span>
+                </div>
+                <input type="range" id="opt-box-slider" min="0.1" max="14.9" step="0.01" value="5.66" class="w-full accent-brand-600 cursor-pointer" oninput="onBoxSliderChange(this.value)" />
+              </div>
+
+              <div id="opt-box-3d-container" class="canvas-3d-wrapper h-[300px]"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STUDI KASUS 2: TABUNG TERTUTUP LUAS PERMUKAAN TETAP -->
+      <div id="opt-case-cylinder" class="hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Input Luas Permukaan A -->
+          <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <h3 class="text-base font-bold text-slate-900">Parameter Bahan Tabung</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">Diketahui luas permukaan total tabung tertutup $A = 2\pi r^2 + 2\pi rt$ tetap. Tentukan jari-jari $r$ dan tinggi $t$ agar volume maksimum.</p>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Luas Permukaan Bahan ($A$)</label>
+              <div class="relative">
+                <input type="number" step="any" min="10" id="opt-cyl-A" value="1000" class="w-full px-3.5 py-2.5 text-sm font-semibold rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none pr-11" oninput="calculateCylinderOptimization()" />
+                <span class="absolute right-3 top-2.5 text-xs text-slate-400">cm²</span>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+              <span>Domain Valid Jari-jari ($r$):</span>
+              <span id="opt-cyl-domain" class="font-mono font-bold text-slate-800">0 &lt; r &lt; 12,62 cm</span>
+            </div>
+
+            <div class="pt-2 flex flex-col gap-2">
+              <button onclick="saveCylOptToHistory()" class="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-sm transition">
+                Simpan Hasil ke Riwayat
+              </button>
+              <button onclick="saveCylOptAsContainer()" class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-sm transition">
+                + Simpan sebagai Wadah Baru
+              </button>
+            </div>
+          </div>
+
+          <!-- Hasil Optimal Tabung -->
+          <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Hasil Optimasi Tabung Tertutup</h3>
+                <p class="text-xs text-slate-500">Proporsi optimal tercapai saat tinggi tabung sama dengan diameternya ($t = 2r$).</p>
+              </div>
+              <span class="px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                Terbukti Maksimum: V''(r) &lt; 0
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+              <div class="p-4 rounded-xl bg-brand-50/70 border border-brand-100">
+                <span class="text-xs font-semibold text-brand-700">Jari-jari Optimal ($r_{\text{opt}}$)</span>
+                <p id="opt-cyl-ropt" class="text-2xl font-extrabold text-brand-700 font-mono mt-1">7,28 cm</p>
+                <span id="opt-cyl-dopt" class="text-[11px] text-brand-600">Diameter $d = 14,57\text{ cm}$</span>
+              </div>
+
+              <div class="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200">
+                <span class="text-xs font-semibold text-emerald-700">Volume Maksimum ($V_{\max}$)</span>
+                <p id="opt-cyl-vmax" class="text-2xl font-extrabold text-emerald-700 font-mono mt-1">2.427,89 cm³</p>
+                <span class="text-[11px] text-emerald-600">Kapasitas terbesar dicapai</span>
+              </div>
+
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <span class="text-xs font-semibold text-slate-600">Tinggi Optimal ($t_{\text{opt}}$)</span>
+                <p id="opt-cyl-topt" class="text-2xl font-extrabold text-slate-900 font-mono mt-1">14,57 cm</p>
+                <span class="text-[11px] text-slate-500">Memenuhi rasio $t_{\text{opt}} = 2r_{\text{opt}}$</span>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-blue-900">
+              <strong>Verifikasi Turunan Kedua:</strong> <span id="opt-cyl-v2" class="font-mono font-semibold">V''(7,28) = -137,29 &lt; 0</span> (Kurva cekung ke bawah, terbukti titik maksimum).
+            </div>
+          </div>
+        </div>
+
+        <!-- Langkah Matematis & Grafik + 3D Tabung -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <div class="flex items-center gap-2 border-b border-slate-100 pb-3">
+              <span class="w-7 h-7 rounded-lg bg-brand-600 text-white text-xs font-bold flex items-center justify-center">fr</span>
+              <h3 class="text-base font-bold text-slate-900">Penurunan Matematis (Step-by-Step)</h3>
+            </div>
+            <div id="opt-cyl-math-steps" class="space-y-4 text-sm text-slate-700 leading-relaxed"></div>
+          </div>
+
+          <div class="lg:col-span-6 space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+              <h3 class="text-base font-bold text-slate-900 mb-1">Kurva Fungsi Volume $V(r)$</h3>
+              <p class="text-xs text-slate-500 mb-3">Titik puncak hijau menandai $(r_{\text{opt}}, V_{\max})$.</p>
+              <div class="h-64 w-full">
+                <canvas id="opt-cyl-chart"></canvas>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900">Simulasi Proporsi Tabung 3D</h3>
+                  <p class="text-xs text-slate-500">Geser jari-jari $r$ (tinggi $t$ otomatis menyesuaikan luas $A$).</p>
+                </div>
+                <button onclick="setCylSliderToOptimal()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                  Set ke Nilai Optimal
+                </button>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex justify-between text-xs font-semibold">
+                  <span class="text-slate-700">Jari-jari ($r$): <span id="opt-cyl-slider-val" class="font-mono text-brand-600 font-bold">7,28 cm</span></span>
+                  <span class="text-slate-700">Volume Saat Ini: <span id="opt-cyl-slider-vol" class="font-mono text-emerald-600 font-bold">2.427,89 cm³</span></span>
+                </div>
+                <input type="range" id="opt-cyl-slider" min="0.5" max="12.5" step="0.01" value="7.28" class="w-full accent-brand-600 cursor-pointer" oninput="onCylSliderChange(this.value)" />
+              </div>
+
+              <div id="opt-cyl-3d-container" class="canvas-3d-wrapper h-[300px]"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- HALAMAN 6: RIWAYAT                                                    -->
+    <!-- ===================================================================== -->
+    <section id="page-history" class="page-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Riwayat Simulasi & Optimasi</h2>
+          <p class="text-sm text-slate-500 mt-1">Catatan seluruh perhitungan yang telah Anda simpan secara lokal di browser.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex p-1 rounded-xl bg-slate-200/80 border border-slate-200">
+            <button onclick="filterHistory('all')" id="hist-filter-all" class="hist-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-brand-600 shadow-sm">Semua</button>
+            <button onclick="filterHistory('simulasi')" id="hist-filter-simulasi" class="hist-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600">Simulasi</button>
+            <button onclick="filterHistory('optimasi')" id="hist-filter-optimasi" class="hist-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600">Optimasi</button>
+          </div>
+          <button onclick="confirmClearAllHistory()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">
+            Bersihkan Semua
+          </button>
+        </div>
+      </div>
+
+      <div id="history-list" class="space-y-3">
+        <!-- Dirender dinamis oleh JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- Modular Scripts Sesuai Spesifikasi PRD -->
+  <script src="js/storage.js"></script>
+  <script src="js/mathEngine.js"></script>
+  <script src="js/chartRenderer.js"></script>
+  <script src="js/threeVisualizer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
