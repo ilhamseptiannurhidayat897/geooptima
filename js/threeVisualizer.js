@@ -106,6 +106,240 @@
       inst.controls.update();
     }
 
+    // --- DETEKSI & PEMBUATAN MODEL VISUAL 3D SESUAI JENIS WADAH & BARANG ---
+    function detectContainerPreset(name, shape) {
+      const n = (name || '').toLowerCase();
+      if (shape === 'balok') {
+        if (/koper|kopor|suitcase|luggage|trolley/.test(n)) return 'koper';
+        if (/kardus|karton|dus|boks|box|paket/.test(n)) return 'kardus';
+        if (/peti|kontainer|container|crate|rak|lemari|brankas/.test(n)) return 'peti';
+        if (/tas|ransel|bag|backpack|kantong/.test(n)) return 'tas';
+        return 'default_balok';
+      } else {
+        if (/galon|botol|jerigen/.test(n)) return 'galon';
+        if (/drum|tong|kaleng|ember|toples/.test(n)) return 'drum';
+        return 'default_tabung';
+      }
+    }
+
+    function detectItemPreset(name, shape) {
+      const n = (name || '').toLowerCase();
+      if (shape === 'tabung') {
+        if (/botol|minum|aqua|sirup|tumbler/.test(n)) return 'botol';
+        if (/kaleng|soda|sarden|can/.test(n)) return 'kaleng';
+        return 'default_tabung';
+      } else {
+        if (/koper|kopor|suitcase|luggage/.test(n)) return 'koper';
+        if (/kardus|karton|dus|paket/.test(n)) return 'kardus';
+        if (/buku|kitab|book/.test(n)) return 'buku';
+        return 'default_balok';
+      }
+    }
+
+    function buildContainerVisual(scene, container, cW, cH, cD) {
+      const preset = detectContainerPreset(container.name, container.shape);
+
+      // Warna & material dasar wadah tetap semi-transparan agar isi barang di dalam terlihat
+      const styleMap = {
+        koper: { fill: 0x334155, edge: 0x0f172a, opacity: 0.16, label: 'Koper' },
+        kardus: { fill: 0xd97706, edge: 0x92400e, opacity: 0.16, label: 'Kardus' },
+        peti: { fill: 0x475569, edge: 0x1e293b, opacity: 0.14, label: 'Peti / Kontainer' },
+        tas: { fill: 0x4f46e5, edge: 0x312e81, opacity: 0.15, label: 'Tas' },
+        galon: { fill: 0x0ea5e9, edge: 0x0369a1, opacity: 0.15, label: 'Galon / Botol' },
+        drum: { fill: 0x64748b, edge: 0x1e293b, opacity: 0.17, label: 'Drum / Tong' },
+        default_balok: { fill: 0x3b82f6, edge: 0x2563eb, opacity: 0.12, label: 'Balok' },
+        default_tabung: { fill: 0x3b82f6, edge: 0x2563eb, opacity: 0.12, label: 'Tabung' }
+      };
+      const st = styleMap[preset] || styleMap.default_balok;
+
+      let containerGeo;
+      if (container.shape === 'balok') {
+        containerGeo = new THREE.BoxGeometry(cW, cH, cD);
+      } else {
+        containerGeo = new THREE.CylinderGeometry(cW / 2, cW / 2, cH, 40);
+      }
+
+      const containerMat = new THREE.MeshPhysicalMaterial({
+        color: st.fill,
+        transparent: true,
+        opacity: st.opacity,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const containerMesh = new THREE.Mesh(containerGeo, containerMat);
+      containerMesh.position.y = cH / 2;
+      scene.add(containerMesh);
+
+      const edgesGeo = new THREE.EdgesGeometry(containerGeo);
+      const edgesMat = new THREE.LineBasicMaterial({ color: st.edge, linewidth: 2 });
+      const wireframe = new THREE.LineSegments(edgesGeo, edgesMat);
+      wireframe.position.y = cH / 2;
+      scene.add(wireframe);
+
+      // Aksen detail 3D spesifik sesuai jenis wadah
+      const darkSolidMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.35 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 });
+
+      if (preset === 'koper') {
+        const minSide = Math.min(cW, cH, cD);
+        const isStanding = cH >= Math.max(cW, cD) * 0.85;
+
+        // 1. Garis resleting pembagi koper (mengelilingi tengah)
+        if (isStanding) {
+          const zipGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(cW * 1.005, cH * 1.005, 0.04));
+          const zipLine = new THREE.LineSegments(zipGeo, new THREE.LineBasicMaterial({ color: 0x0f172a }));
+          zipLine.position.y = cH / 2;
+          scene.add(zipLine);
+        } else {
+          const zipGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(cW * 1.005, 0.04, cD * 1.005));
+          const zipLine = new THREE.LineSegments(zipGeo, new THREE.LineBasicMaterial({ color: 0x0f172a }));
+          zipLine.position.y = cH / 2;
+          scene.add(zipLine);
+        }
+
+        // 2. Pegangan tarik (telescopic handle)
+        const handleSpan = Math.min(cW, cD) * 0.42;
+        const rodR = Math.max(0.06, minSide * 0.025);
+        const handleExt = Math.max(0.8, minSide * 0.35);
+
+        if (isStanding) {
+          // Handle di atas koper berdiri
+          const rodGeo = new THREE.CylinderGeometry(rodR, rodR, handleExt, 10);
+          [-handleSpan / 2, handleSpan / 2].forEach(ox => {
+            const rod = new THREE.Mesh(rodGeo, darkSolidMat);
+            rod.position.set(ox, cH + handleExt / 2, -cD * 0.25);
+            scene.add(rod);
+          });
+          const grip = new THREE.Mesh(new THREE.BoxGeometry(handleSpan + rodR * 4, rodR * 2.2, rodR * 2.6), accentMat);
+          grip.position.set(0, cH + handleExt, -cD * 0.25);
+          scene.add(grip);
+
+          // Pegangan jinjing kecil di tengah atas
+          const topGrip = new THREE.Mesh(new THREE.BoxGeometry(handleSpan * 0.65, rodR * 2, rodR * 2.2), accentMat);
+          topGrip.position.set(0, cH + rodR, cD * 0.05);
+          scene.add(topGrip);
+        } else {
+          // Koper posisi tidur: pegangan jinjing di sisi depan, pegangan tarik di ujung kiri (-X)
+          const sideGrip = new THREE.Mesh(new THREE.BoxGeometry(cW * 0.24, rodR * 2.2, rodR * 2.5), accentMat);
+          sideGrip.position.set(0, cH / 2, cD / 2 + rodR * 1.2);
+          scene.add(sideGrip);
+
+          const rodGeo = new THREE.CylinderGeometry(rodR, rodR, handleExt, 10);
+          rodGeo.rotateZ(Math.PI / 2);
+          [-handleSpan / 2, handleSpan / 2].forEach(oz => {
+            const rod = new THREE.Mesh(rodGeo, darkSolidMat);
+            rod.position.set(-cW / 2 - handleExt / 2, cH / 2, oz);
+            scene.add(rod);
+          });
+          const grip = new THREE.Mesh(new THREE.BoxGeometry(rodR * 2.5, rodR * 2.5, handleSpan + rodR * 4), accentMat);
+          grip.position.set(-cW / 2 - handleExt, cH / 2, 0);
+          scene.add(grip);
+        }
+
+        // 3. 4 Roda di sudut bawah (y = 0)
+        const wheelR = Math.max(0.12, minSide * 0.06);
+        const wheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelR * 1.1, 14);
+        wheelGeo.rotateZ(Math.PI / 2);
+        const wx = cW / 2 - wheelR * 1.5;
+        const wz = cD / 2 - wheelR * 1.5;
+        [[-wx, -wz], [wx, -wz], [-wx, wz], [wx, wz]].forEach(([x, z]) => {
+          const wheel = new THREE.Mesh(wheelGeo, accentMat);
+          wheel.position.set(x, wheelR * 0.5, z);
+          scene.add(wheel);
+        });
+      } else if (preset === 'kardus') {
+        // 4 Flap / tutup kardus terbuka miring di tepi atas
+        const flapMat = new THREE.MeshPhysicalMaterial({
+          color: 0xd97706,
+          transparent: true,
+          opacity: 0.24,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const flapEdgeMat = new THREE.LineBasicMaterial({ color: 0x92400e });
+        const flapLen = Math.min(cW, cD) * 0.35;
+
+        const addFlap = (w, d, px, pz, rx, rz) => {
+          const g = new THREE.PlaneGeometry(w, d);
+          g.rotateX(-Math.PI / 2);
+          const pivot = new THREE.Group();
+          pivot.position.set(px, cH, pz);
+          const m = new THREE.Mesh(g, flapMat);
+          const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), flapEdgeMat);
+          if (rx !== 0) {
+            const offset = rx > 0 ? d / 2 : -d / 2;
+            m.position.z = offset;
+            e.position.z = offset;
+            pivot.rotation.x = rx;
+          } else {
+            const offset = rz > 0 ? -w / 2 : w / 2;
+            m.position.x = offset;
+            e.position.x = offset;
+            pivot.rotation.z = rz;
+          }
+          pivot.add(m);
+          pivot.add(e);
+          scene.add(pivot);
+        };
+
+        addFlap(cW, flapLen, 0, cD / 2, 0.38, 0);
+        addFlap(cW, flapLen, 0, -cD / 2, -0.38, 0);
+        addFlap(flapLen, cD, cW / 2, 0, 0, -0.38);
+        addFlap(flapLen, cD, -cW / 2, 0, 0, 0.38);
+      } else if (preset === 'peti') {
+        // 4 Pilar sudut tegas untuk peti / kontainer
+        const postSize = Math.max(0.08, Math.min(cW, cD) * 0.04);
+        const postGeo = new THREE.BoxGeometry(postSize, cH, postSize);
+        [
+          [-cW / 2, -cD / 2],
+          [cW / 2, -cD / 2],
+          [-cW / 2, cD / 2],
+          [cW / 2, cD / 2]
+        ].forEach(([px, pz]) => {
+          const post = new THREE.Mesh(postGeo, darkSolidMat);
+          post.position.set(px, cH / 2, pz);
+          scene.add(post);
+        });
+      } else if (preset === 'tas') {
+        // Pegangan lengkung atas + saku depan
+        const archR = Math.min(cW, cD) * 0.22;
+        const handleGeo = new THREE.TorusGeometry(archR, Math.max(0.05, archR * 0.14), 10, 24, Math.PI);
+        const handle = new THREE.Mesh(handleGeo, darkSolidMat);
+        handle.position.set(0, cH, 0);
+        scene.add(handle);
+
+        const pocketGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(cW * 0.72, cH * 0.48, 0.04));
+        const pocket = new THREE.LineSegments(pocketGeo, new THREE.LineBasicMaterial({ color: 0x312e81 }));
+        pocket.position.set(0, cH * 0.34, cD / 2 + 0.03);
+        scene.add(pocket);
+      } else if (preset === 'galon') {
+        // Leher & tutup galon di puncak tabung
+        const r = cW / 2;
+        const neckH = Math.max(0.3, cH * 0.1);
+        const neckGeo = new THREE.CylinderGeometry(r * 0.25, r * 0.45, neckH, 24);
+        const neck = new THREE.Mesh(neckGeo, containerMat);
+        neck.position.y = cH + neckH / 2;
+        scene.add(neck);
+
+        const capGeo = new THREE.CylinderGeometry(r * 0.28, r * 0.28, neckH * 0.55, 24);
+        const cap = new THREE.Mesh(capGeo, new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 }));
+        cap.position.y = cH + neckH + neckH * 0.2;
+        scene.add(cap);
+      } else if (preset === 'drum') {
+        // 3 Ring penguat melingkar untuk drum / tong
+        const r = cW / 2;
+        const ringGeo = new THREE.TorusGeometry(r * 1.01, Math.max(0.05, r * 0.035), 10, 40);
+        ringGeo.rotateX(Math.PI / 2);
+        [cH * 0.12, cH * 0.5, cH * 0.88].forEach(ry => {
+          const ring = new THREE.Mesh(ringGeo, darkSolidMat);
+          ring.position.y = ry;
+          scene.add(ring);
+        });
+      }
+
+      return st.label;
+    }
+
     // --- 3D SIMULASI KAPASITAS ---
     function renderSimulation3D(container, item, best) {
       const inst = createThreeContext('sim', 'sim-3d-container');
@@ -127,37 +361,25 @@
       camera.position.set(cW * 1.45, cH * 1.35 + 4, cD * 1.55);
       controls.update();
 
-      // Render Wadah Transparan + Wireframe
-      let containerGeo;
-      if (container.shape === 'balok') {
-        containerGeo = new THREE.BoxGeometry(cW, cH, cD);
-      } else {
-        containerGeo = new THREE.CylinderGeometry(cW / 2, cW / 2, cH, 40);
-      }
-
-      const containerMat = new THREE.MeshPhysicalMaterial({
-        color: 0x3b82f6,
-        transparent: true,
-        opacity: 0.12,
-        side: THREE.DoubleSide,
-        depthWrite: false
-      });
-      const containerMesh = new THREE.Mesh(containerGeo, containerMat);
-      containerMesh.position.y = cH / 2;
-      scene.add(containerMesh);
-
-      const edgesGeo = new THREE.EdgesGeometry(containerGeo);
-      const edgesMat = new THREE.LineBasicMaterial({ color: 0x2563eb, linewidth: 2 });
-      const wireframe = new THREE.LineSegments(edgesGeo, edgesMat);
-      wireframe.position.y = cH / 2;
-      scene.add(wireframe);
+      // Render Wadah sesuai jenis/nama yang diinput user
+      const containerLabel = buildContainerVisual(scene, container, cW, cH, cD);
 
       // Render Susunan Barang di dalam Wadah
       if (best.total > 0) {
+        const itemPreset = detectItemPreset(item.name, item.shape);
+        const itemColorMap = {
+          botol: 0x10b981,
+          kaleng: 0x06b6d4,
+          koper: 0x475569,
+          kardus: 0xf59e0b,
+          buku: 0x3b82f6,
+          default_balok: 0x10b981,
+          default_tabung: 0x10b981
+        };
         const itemMat = new THREE.MeshStandardMaterial({
-          color: 0x10b981,
+          color: itemColorMap[itemPreset] || 0x10b981,
           roughness: 0.35,
-          metalness: 0.08
+          metalness: itemPreset === 'kaleng' ? 0.35 : 0.08
         });
         const itemEdgeMat = new THREE.LineBasicMaterial({ color: 0x065f46, transparent: true, opacity: 0.45 });
 
@@ -220,8 +442,8 @@
 
         const renderCount = placements.length;
         document.getElementById('sim-3d-render-note').textContent = isSampled
-          ? `Menampilkan representasi penuh (${best.total.toLocaleString('id-ID')} unit)`
-          : `Menampilkan ${best.total.toLocaleString('id-ID')} unit tersusun`;
+          ? `Wadah: ${containerLabel} • Representasi penuh (${best.total.toLocaleString('id-ID')} unit)`
+          : `Wadah: ${containerLabel} • ${best.total.toLocaleString('id-ID')} unit tersusun`;
 
         if (renderCount > 0) {
           const gap = 0.94; // Celah tipis agar batas antar barang terlihat jelas
@@ -237,7 +459,9 @@
             } else {
               const d = item.dimensions.diameter * scale * gap;
               const t = item.dimensions.height * scale * gap;
-              geo = new THREE.CylinderGeometry(d / 2, d / 2, t, 18);
+              const bodyT = itemPreset === 'botol' ? t * 0.84 : t;
+              geo = new THREE.CylinderGeometry(d / 2, d / 2, bodyT, 18);
+              if (itemPreset === 'botol') geo.translate(0, -t * 0.08, 0);
               if (sampleP.axis === 'X') geo.rotateZ(Math.PI / 2);
               else if (sampleP.axis === 'Z') geo.rotateX(Math.PI / 2);
             }
@@ -251,6 +475,34 @@
             }
             instMesh.instanceMatrix.needsUpdate = true;
             scene.add(instMesh);
+
+            // Aksen tutup botol atau ring kaleng via InstancedMesh kedua (tetap ringan)
+            if (item.shape === 'tabung' && renderCount <= 2500 && (itemPreset === 'botol' || itemPreset === 'kaleng')) {
+              const d = item.dimensions.diameter * scale * gap;
+              const t = item.dimensions.height * scale * gap;
+              let capGeo, capMat;
+              if (itemPreset === 'botol') {
+                capGeo = new THREE.CylinderGeometry(d * 0.18, d * 0.24, t * 0.16, 14);
+                capGeo.translate(0, t * 0.42, 0);
+                capMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 });
+              } else {
+                capGeo = new THREE.CylinderGeometry(d * 0.48, d * 0.48, Math.max(0.04, t * 0.06), 18);
+                capGeo.translate(0, t * 0.48, 0);
+                capMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.7 });
+              }
+              if (sampleP.axis === 'X') capGeo.rotateZ(Math.PI / 2);
+              else if (sampleP.axis === 'Z') capGeo.rotateX(Math.PI / 2);
+
+              const capInst = new THREE.InstancedMesh(capGeo, capMat, renderCount);
+              for (let i = 0; i < renderCount; i++) {
+                const p = placements[i];
+                dummy.position.set(p.x * scale, cH / 2 + p.y * scale, p.z * scale);
+                dummy.updateMatrix();
+                capInst.setMatrixAt(i, dummy.matrix);
+              }
+              capInst.instanceMatrix.needsUpdate = true;
+              scene.add(capInst);
+            }
 
             // Tambahkan garis tepi tipis jika jumlah unit tidak terlalu padat
             if (renderCount <= 300) {
