@@ -161,57 +161,121 @@
         });
         const itemEdgeMat = new THREE.LineBasicMaterial({ color: 0x065f46, transparent: true, opacity: 0.45 });
 
-        // Hitung daftar koordinat tiap barang dalam koordinat lokal wadah (cm)
+        const MAX_INSTANCES = 20000;
         let placements = [];
+        let renderDimsScale = [1, 1, 1]; // Faktor skala sel jika dilakukan downsampling untuk > 20.000 unit
+        let isSampled = false;
+
         if (best.positions && best.positions.length > 0) {
-          placements = best.positions;
+          if (best.positions.length <= MAX_INSTANCES) {
+            placements = best.positions;
+          } else {
+            isSampled = true;
+            const step = Math.ceil(best.positions.length / MAX_INSTANCES);
+            for (let i = 0; i < best.positions.length; i += step) {
+              placements.push(best.positions[i]);
+            }
+          }
         } else if (container.shape === 'balok') {
           const { length: P, width: L, height: T } = container.dimensions;
           const [cx, cy, cz] = best.cellDims; // [dx, dz, dy] sesuai orientasi
-          for (let ix = 0; ix < best.nx; ix++) {
-            for (let iy = 0; iy < best.ny; iy++) {
-              for (let iz = 0; iz < best.nz; iz++) {
+          const total = best.nx * best.ny * best.nz;
+
+          // Jika total <= 20.000, render SEMUA unit secara penuh dengan InstancedMesh
+          let sx = 1, sy = 1, sz = 1;
+          if (total > MAX_INSTANCES) {
+            isSampled = true;
+            const ratio = Math.cbrt(total / MAX_INSTANCES);
+            sx = Math.max(1, Math.ceil(ratio));
+            sy = Math.max(1, Math.ceil(ratio));
+            sz = Math.max(1, Math.ceil(ratio));
+            while (Math.ceil(best.nx / sx) * Math.ceil(best.ny / sy) * Math.ceil(best.nz / sz) > MAX_INSTANCES) {
+              if (sx <= sy && sx <= sz) sx++;
+              else if (sy <= sz) sy++;
+              else sz++;
+            }
+            renderDimsScale = [sx, sy, sz];
+          }
+
+          for (let ix = 0; ix < best.nx; ix += sx) {
+            const countX = Math.min(sx, best.nx - ix);
+            const posX = -P / 2 + (ix + countX / 2) * cx;
+            for (let iy = 0; iy < best.ny; iy += sy) {
+              const countY = Math.min(sy, best.ny - iy);
+              const posZ = -L / 2 + (iy + countY / 2) * cy;
+              for (let iz = 0; iz < best.nz; iz += sz) {
+                const countZ = Math.min(sz, best.nz - iz);
+                const posY = -T / 2 + (iz + countZ / 2) * cz;
                 placements.push({
-                  x: -P / 2 + cx / 2 + ix * cx,
-                  y: -T / 2 + cz / 2 + iz * cz,
-                  z: -L / 2 + cy / 2 + iy * cy,
+                  x: posX,
+                  y: posY,
+                  z: posZ,
                   axis: best.axis,
-                  dims: best.cellDims
+                  dims: [cx * countX, cy * countY, cz * countZ]
                 });
               }
             }
           }
         }
 
-        // Batasi render maksimal 600 mesh demi performa halus di perangkat mobile
-        const renderLimit = Math.min(placements.length, 600);
-        document.getElementById('sim-3d-render-note').textContent = placements.length > 600
-          ? `Menampilkan 600 dari ${placements.length} unit`
-          : `Menampilkan ${placements.length} unit tersusun`;
+        const renderCount = placements.length;
+        document.getElementById('sim-3d-render-note').textContent = isSampled
+          ? `Menampilkan representasi penuh (${best.total.toLocaleString('id-ID')} unit)`
+          : `Menampilkan ${best.total.toLocaleString('id-ID')} unit tersusun`;
 
-        for (let i = 0; i < renderLimit; i++) {
-          const p = placements[i];
-          const [dx, dz, dy] = p.dims;
+        if (renderCount > 0) {
           const gap = 0.94; // Celah tipis agar batas antar barang terlihat jelas
-          let geo;
-          if (item.shape === 'balok') {
-            geo = new THREE.BoxGeometry(dx * scale * gap, dy * scale * gap, dz * scale * gap);
+          const dummy = new THREE.Object3D();
+
+          // Untuk kasus normal (dimensi seragam), gunakan 1 InstancedMesh (1 draw call)
+          if (!isSampled || item.shape === 'tabung') {
+            const sampleP = placements[0];
+            const [dx, dz, dy] = sampleP.dims;
+            let geo;
+            if (item.shape === 'balok') {
+              geo = new THREE.BoxGeometry(dx * scale * gap, dy * scale * gap, dz * scale * gap);
+            } else {
+              const d = item.dimensions.diameter * scale * gap;
+              const t = item.dimensions.height * scale * gap;
+              geo = new THREE.CylinderGeometry(d / 2, d / 2, t, 18);
+              if (sampleP.axis === 'X') geo.rotateZ(Math.PI / 2);
+              else if (sampleP.axis === 'Z') geo.rotateX(Math.PI / 2);
+            }
+
+            const instMesh = new THREE.InstancedMesh(geo, itemMat, renderCount);
+            for (let i = 0; i < renderCount; i++) {
+              const p = placements[i];
+              dummy.position.set(p.x * scale, cH / 2 + p.y * scale, p.z * scale);
+              dummy.updateMatrix();
+              instMesh.setMatrixAt(i, dummy.matrix);
+            }
+            instMesh.instanceMatrix.needsUpdate = true;
+            scene.add(instMesh);
+
+            // Tambahkan garis tepi tipis jika jumlah unit tidak terlalu padat
+            if (renderCount <= 300) {
+              const edgesGeo = new THREE.EdgesGeometry(geo);
+              for (let i = 0; i < renderCount; i++) {
+                const p = placements[i];
+                const wire = new THREE.LineSegments(edgesGeo, itemEdgeMat);
+                wire.position.set(p.x * scale, cH / 2 + p.y * scale, p.z * scale);
+                scene.add(wire);
+              }
+            }
           } else {
-            const d = item.dimensions.diameter * scale * gap;
-            const t = item.dimensions.height * scale * gap;
-            geo = new THREE.CylinderGeometry(d / 2, d / 2, t, 20);
-            if (p.axis === 'X') geo.rotateZ(Math.PI / 2);
-            else if (p.axis === 'Z') geo.rotateX(Math.PI / 2);
-          }
-
-          const mesh = new THREE.Mesh(geo, itemMat);
-          mesh.position.set(p.x * scale, cH / 2 + p.y * scale, p.z * scale);
-          scene.add(mesh);
-
-          if (renderLimit <= 250) {
-            const wire = new THREE.LineSegments(new THREE.EdgesGeometry(geo), itemEdgeMat);
-            wire.position.copy(mesh.position);
-            scene.add(wire);
+            // Untuk balok > 20.000 unit yang di-downsample, gunakan 1 unit box geometry yang di-scale per instance
+            const baseGeo = new THREE.BoxGeometry(1, 1, 1);
+            const instMesh = new THREE.InstancedMesh(baseGeo, itemMat, renderCount);
+            for (let i = 0; i < renderCount; i++) {
+              const p = placements[i];
+              const [dx, dz, dy] = p.dims;
+              dummy.position.set(p.x * scale, cH / 2 + p.y * scale, p.z * scale);
+              dummy.scale.set(dx * scale * gap, dy * scale * gap, dz * scale * gap);
+              dummy.updateMatrix();
+              instMesh.setMatrixAt(i, dummy.matrix);
+            }
+            instMesh.instanceMatrix.needsUpdate = true;
+            scene.add(instMesh);
           }
         }
       } else {
