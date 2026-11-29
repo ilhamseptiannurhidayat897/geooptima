@@ -30,7 +30,6 @@
       }
       if (currentPage === 'optimization' && pageId !== 'optimization') {
         disposeThreeInstance('optBox');
-        disposeThreeInstance('optCyl');
       }
 
       currentPage = pageId;
@@ -64,11 +63,7 @@
         populateSimulationDropdowns();
         runCapacitySimulation();
       } else if (pageId === 'optimization') {
-        if (activeOptCase === 'box') {
-          calculateBoxOptimization();
-        } else {
-          calculateCylinderOptimization();
-        }
+        calculateBoxOptimization();
       } else if (pageId === 'history') {
         renderHistoryList();
       }
@@ -543,39 +538,10 @@
     }
 
     // =========================================================================
-    // 8. MODUL OPTIMASI KALKULUS (KARDUS TANPA TUTUP & TABUNG LUAS TETAP)
+    // 8. MODUL OPTIMASI KALKULUS (KARDUS TANPA TUTUP)
     // =========================================================================
-    let activeOptCase = 'box';
     let currentBoxOpt = null;
-    let currentCylOpt = null;
-    let boxChartInstance = null;
-    let cylChartInstance = null;
 
-    function switchOptimizationCase(caseName) {
-      activeOptCase = caseName;
-      const boxDiv = document.getElementById('opt-case-box');
-      const cylDiv = document.getElementById('opt-case-cylinder');
-      const tabBox = document.getElementById('opt-tab-box');
-      const tabCyl = document.getElementById('opt-tab-cyl');
-
-      if (caseName === 'box') {
-        disposeThreeInstance('optCyl');
-        boxDiv.classList.remove('hidden');
-        cylDiv.classList.add('hidden');
-        tabBox.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-brand-600 shadow-sm';
-        tabCyl.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
-        calculateBoxOptimization();
-      } else {
-        disposeThreeInstance('optBox');
-        cylDiv.classList.remove('hidden');
-        boxDiv.classList.add('hidden');
-        tabCyl.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-brand-600 shadow-sm';
-        tabBox.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
-        calculateCylinderOptimization();
-      }
-    }
-
-    // --- STUDI KASUS 1: KARDUS TANPA TUTUP ---
     function calculateBoxOptimization() {
       const P = parseFloat(document.getElementById('opt-box-P').value);
       const L = parseFloat(document.getElementById('opt-box-L').value);
@@ -717,128 +683,6 @@
       showToast(`"${name}" ditambahkan ke daftar Wadah Saya!`, 'success');
     }
 
-    // --- STUDI KASUS 2: TABUNG TERTUTUP LUAS PERMUKAAN TETAP ---
-    function calculateCylinderOptimization() {
-      const A = parseFloat(document.getElementById('opt-cyl-A').value);
-      if (!(A > 0)) return;
-
-      // Kendala: A = 2*pi*r^2 + 2*pi*r*t => t > 0 jika 2*pi*r^2 < A => r < sqrt(A / (2*pi))
-      const rMaxDomain = Math.sqrt(A / (2 * Math.PI));
-      // V(r) = (A*r)/2 - pi*r^3
-      // V'(r) = A/2 - 3*pi*r^2 = 0 => r_opt = sqrt(A / (6*pi))
-      const rOpt = Math.sqrt(A / (6 * Math.PI));
-      const tOpt = (A - 2 * Math.PI * rOpt * rOpt) / (2 * Math.PI * rOpt); // = 2 * rOpt
-      const vMax = Math.PI * rOpt * rOpt * tOpt;
-      const vDoublePrime = -6 * Math.PI * rOpt;
-
-      currentCylOpt = { A, rMaxDomain, rOpt, tOpt, vMax, vDoublePrime };
-
-      document.getElementById('opt-cyl-domain').textContent = `0 < r < ${formatNum(rMaxDomain)} cm`;
-      document.getElementById('opt-cyl-ropt').textContent = `${formatNum(rOpt)} cm`;
-      document.getElementById('opt-cyl-dopt').textContent = `Diameter d = ${formatNum(rOpt * 2)} cm`;
-      document.getElementById('opt-cyl-vmax').textContent = `${formatNum(vMax)} cm³`;
-      document.getElementById('opt-cyl-topt').textContent = `${formatNum(tOpt)} cm`;
-      document.getElementById('opt-cyl-v2').textContent = `V''(${formatNum(rOpt)}) = ${formatNum(vDoublePrime)} < 0`;
-
-      // Update Slider 3D Tabung
-      const slider = document.getElementById('opt-cyl-slider');
-      slider.min = (rMaxDomain * 0.12).toFixed(2);
-      slider.max = (rMaxDomain * 0.92).toFixed(2);
-      slider.step = Math.max(0.01, rMaxDomain / 200).toFixed(2);
-      slider.value = rOpt.toFixed(2);
-      document.getElementById('opt-cyl-slider-val').textContent = `${formatNum(rOpt)} cm`;
-      document.getElementById('opt-cyl-slider-vol').textContent = `${formatNum(vMax)} cm³`;
-
-      const halfA = A / 2;
-      const mathEl = document.getElementById('opt-cyl-math-steps');
-      mathEl.innerHTML = `
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-          <div class="font-bold text-slate-900 text-xs uppercase tracking-wider mb-1">1. Persamaan Kendala & Fungsi Volume $V(r)$</div>
-          <p class="text-xs text-slate-600">Dari luas permukaan tetap $A = ${formatNum(A)}\\text{ cm}^2 = 2\\pi r^2 + 2\\pi rt$, diperoleh $t = \\frac{${formatNum(A)} - 2\\pi r^2}{2\\pi r}$.</p>
-          $$V(r) = \\pi r^2 t = ${formatNum(halfA)}r - \\pi r^3, \\quad 0 < r < ${formatNum(rMaxDomain)}$$
-        </div>
-
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-          <div class="font-bold text-slate-900 text-xs uppercase tracking-wider mb-1">2. Turunan Pertama & Titik Stasioner ($V'(r) = 0$)</div>
-          $$V'(r) = ${formatNum(halfA)} - 3\\pi r^2 = 0 \\implies r^2 = \\frac{${formatNum(A)}}{6\\pi}$$
-          $$r_{\\text{opt}} = \\sqrt{\\frac{${formatNum(A)}}{6\\pi}} = ${formatNum(rOpt)}\\text{ cm}, \\quad t_{\\text{opt}} = 2r_{\\text{opt}} = ${formatNum(tOpt)}\\text{ cm}$$
-        </div>
-
-        <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
-          <div class="font-bold text-emerald-900 text-xs uppercase tracking-wider mb-1">3. Uji Turunan Kedua (Verifikasi Maksimum)</div>
-          $$V''(r) = -6\\pi r$$
-          $$V''(${formatNum(rOpt)}) = -6\\pi(${formatNum(rOpt)}) = ${formatNum(vDoublePrime)} < 0$$
-          <p class="text-xs text-emerald-800 font-semibold">Karena $V''(${formatNum(rOpt)}) < 0$, terbukti menghasilkan <strong>Volume Maksimum $V_{\\max} = ${formatNum(vMax)}\\text{ cm}^3$</strong>.</p>
-        </div>
-      `;
-      renderKaTeXInElement(mathEl);
-
-      renderCylinderOptimizationChart(currentCylOpt);
-      renderCylinderOpt3D(rOpt, tOpt);
-    }
-
-    function onCylSliderChange(val) {
-      if (!currentCylOpt) return;
-      const r = parseFloat(val);
-      const { A } = currentCylOpt;
-      const t = Math.max(0.1, (A - 2 * Math.PI * r * r) / (2 * Math.PI * r));
-      const vol = Math.PI * r * r * t;
-      document.getElementById('opt-cyl-slider-val').textContent = `${formatNum(r)} cm`;
-      document.getElementById('opt-cyl-slider-vol').textContent = `${formatNum(vol)} cm³`;
-      renderCylinderOpt3D(r, t);
-    }
-
-    function setCylSliderToOptimal() {
-      if (!currentCylOpt) return;
-      const slider = document.getElementById('opt-cyl-slider');
-      slider.value = currentCylOpt.rOpt.toFixed(2);
-      onCylSliderChange(currentCylOpt.rOpt);
-      showToast(`Jari-jari diset ke nilai optimal r = ${formatNum(currentCylOpt.rOpt)} cm.`);
-    }
-
-    function saveCylOptToHistory() {
-      if (!currentCylOpt) return;
-      const o = currentCylOpt;
-      addHistoryEntry({
-        type: 'optimasi',
-        title: `Optimasi Tabung Tertutup (A = ${formatNum(o.A)} cm²)`,
-        summary: `r optimal = ${formatNum(o.rOpt)} cm, t = ${formatNum(o.tOpt)} cm | V max = ${formatNum(o.vMax)} cm³`,
-        details: {
-          kasus: 'Tabung Tertutup dengan Luas Permukaan Tetap',
-          luasPermukaan: `${formatNum(o.A)} cm²`,
-          jariJariOptimal: `${formatNum(o.rOpt)} cm`,
-          tinggiOptimal: `${formatNum(o.tOpt)} cm`,
-          volumeMaksimum: `${formatNum(o.vMax)} cm³`,
-          ujiTurunanKedua: `V''(${formatNum(o.rOpt)}) = ${formatNum(o.vDoublePrime)} < 0`
-        }
-      });
-      showToast('Hasil optimasi tabung disimpan ke Riwayat.');
-    }
-
-    function saveCylOptAsContainer() {
-      if (!currentCylOpt) return;
-      const o = currentCylOpt;
-      const list = getContainers();
-      const name = `Tabung Optimal (A=${formatNum(o.A)} cm²)`;
-      list.push({
-        id: 'cnt_' + Date.now(),
-        name,
-        shape: 'tabung',
-        dimensions: {
-          diameter: Number((o.rOpt * 2).toFixed(2)),
-          radius: Number(o.rOpt.toFixed(2)),
-          height: Number(o.tOpt.toFixed(2))
-        },
-        volume: Number(o.vMax.toFixed(2)),
-        createdAt: new Date().toISOString()
-      });
-      saveContainers(list);
-      showToast(`"${name}" ditambahkan ke daftar Wadah Saya!`, 'success');
-    }
-
-
-
-    // =========================================================================
     // 11. HALAMAN RIWAYAT (FILTER, DETAIL, HAPUS)
     // =========================================================================
     let currentHistoryFilter = 'all';

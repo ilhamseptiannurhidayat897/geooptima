@@ -247,20 +247,3 @@ function solveBoxOptimizationMath(P, L) {
 
   return { P, L, xMaxDomain, x1, x2, xOpt, xRej, pAkhir, lAkhir, tAkhir, vMax, vDoublePrime };
 }
-
-/**
- * Penyelesaian Optimasi Kalkulus Tabung Tertutup Luas Permukaan Tetap
- * A = 2*pi*r^2 + 2*pi*r*t => t = (A - 2*pi*r^2)/(2*pi*r)
- * V(r) = (A*r)/2 - pi*r^3
- * V'(r) = A/2 - 3*pi*r^2 = 0 => r_opt = sqrt(A / (6*pi))
- * V''(r) = -6*pi*r < 0
- */
-function solveCylinderOptimizationMath(A) {
-  const rMaxDomain = Math.sqrt(A / (2 * Math.PI));
-  const rOpt = Math.sqrt(A / (6 * Math.PI));
-  const tOpt = (A - 2 * Math.PI * rOpt * rOpt) / (2 * Math.PI * rOpt); // = 2 * rOpt
-  const vMax = Math.PI * rOpt * rOpt * tOpt;
-  const vDoublePrime = -6 * Math.PI * rOpt;
-
-  return { A, rMaxDomain, rOpt, tOpt, vMax, vDoublePrime };
-}

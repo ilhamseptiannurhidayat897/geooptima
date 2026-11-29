@@ -8,18 +8,17 @@
     const threeScenes = {
       sim: null,
       optBox: null,
-      optCyl: null
     };
 
     function disposeThreeInstance(key) {
       const inst = threeScenes[key];
-      if (!inst) return;
+      if (!inst) return;   
       if (inst.animId) cancelAnimationFrame(inst.animId);
       if (inst.resizeObserver) inst.resizeObserver.disconnect();
       if (inst.controls) inst.controls.dispose();
       if (inst.scene) {
         inst.scene.traverse(obj => {
-          if (obj.geometry) obj.geometry.dispose();
+          if (obj.geometry) obj.geometry.dispose(); 
           if (obj.material) {
             if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
             else obj.material.dispose();
@@ -601,49 +600,6 @@
       const volMesh = new THREE.Mesh(volGeo, innerVolMat);
       volMesh.position.set(0, sT / 2 + thick, 0);
       group.add(volMesh);
-
-      scene.add(group);
-      controls.target.set(0, sT / 2, 0);
-      controls.update();
-    }
-
-    // --- 3D OPTIMASI TABUNG TERTUTUP ---
-    function renderCylinderOpt3D(r, t) {
-      let inst = threeScenes.optCyl;
-      if (!inst) {
-        inst = createThreeContext('optCyl', 'opt-cyl-3d-container');
-      }
-      if (!inst) return;
-      const { scene, controls } = inst;
-
-      const toRemove = [];
-      scene.traverse(obj => { if (obj.userData && obj.userData.isOptCyl) toRemove.push(obj); });
-      toRemove.forEach(obj => {
-        if (obj.geometry) obj.geometry.dispose();
-        scene.remove(obj);
-      });
-
-      const scale = 8 / Math.max(r * 2, t, 1);
-      const sR = Math.max(0.2, r * scale);
-      const sT = Math.max(0.2, t * scale);
-
-      const group = new THREE.Group();
-      group.userData.isOptCyl = true;
-
-      const geo = new THREE.CylinderGeometry(sR, sR, sT, 48);
-      const mat = new THREE.MeshPhysicalMaterial({
-        color: 0x2563eb,
-        transparent: true,
-        opacity: 0.35,
-        roughness: 0.25
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.y = sT / 2;
-      group.add(mesh);
-
-      const wire = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x1e40af }));
-      wire.position.copy(mesh.position);
-      group.add(wire);
 
       scene.add(group);
       controls.target.set(0, sT / 2, 0);
